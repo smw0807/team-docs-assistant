@@ -1,126 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle, ArrowLeft, ArrowUpRight, Check, ChevronRight,
   Clock3, FileText, LoaderCircle, LockKeyhole, Pencil, RotateCw, Save,
 } from "lucide-react";
 import { FILE_KIND_LABELS, type DriveFile, type EditableDocument } from "@/lib/types";
+import { errorMessage, readJson } from "./document-request";
+import { FilePreview } from "./file-preview";
+import { useUnsavedChanges } from "./use-unsaved-changes";
 import "./document.css";
 
 type FileResponse = { file: DriveFile; mode: "demo" | "google" };
 type Snapshot = FileResponse & { content?: EditableDocument };
-
-const leaveMessage = "저장하지 않은 수정 사항이 있습니다. 이 화면을 떠날까요?";
-const MarkdownBody = dynamic(() => import("./markdown-body"), {
-  loading: () => <div className="doc-state" role="status">Markdown 본문 불러오는 중…</div>,
-});
-
-async function errorMessage(response: Response, fallback: string) {
-  const body = await response.json().catch(() => null);
-  return typeof body?.error === "string" ? body.error : fallback;
-}
-
-async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { cache: "no-store", signal });
-  if (!response.ok) throw new Error(await errorMessage(response, "문서를 불러올 수 없습니다."));
-  return response.json() as Promise<T>;
-}
-
-function useUnsavedChanges(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return;
-    const editorUrl = window.location.href;
-    const editorState = window.history.state;
-    function beforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    function onLink(event: MouseEvent) {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest("a") : null;
-      if (!link || link.target === "_blank" || link.href === editorUrl) return;
-      if (!window.confirm(leaveMessage)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    }
-    function onHistory(event: PopStateEvent) {
-      if (window.location.href !== editorUrl && !window.confirm(leaveMessage)) {
-        event.stopImmediatePropagation();
-        window.history.pushState(editorState, "", editorUrl);
-      }
-    }
-    window.addEventListener("beforeunload", beforeUnload);
-    document.addEventListener("click", onLink, true);
-    window.addEventListener("popstate", onHistory, true);
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload);
-      document.removeEventListener("click", onLink, true);
-      window.removeEventListener("popstate", onHistory, true);
-    };
-  }, [dirty]);
-}
-
-function FilePreview({ url, file }: { url: string; file: DriveFile }) {
-  const markdown = file.kind === "markdown";
-  const [attempt, setAttempt] = useState(0);
-  const [source, setSource] = useState<string | null>(null);
-  const [failure, setFailure] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    let objectUrl = "";
-    async function load() {
-      setSource(null);
-      setFailure("");
-      try {
-        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error(await errorMessage(response, "미리보기를 불러올 수 없습니다."));
-        if (markdown) {
-          const text = await response.text();
-          if (!controller.signal.aborted) setSource(text);
-        } else {
-          const pdf = await response.blob();
-          if (controller.signal.aborted) return;
-          if (pdf.type !== "application/pdf") throw new Error("PDF 미리보기를 읽을 수 없습니다.");
-          objectUrl = URL.createObjectURL(pdf);
-          setSource(objectUrl);
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) setFailure(error instanceof Error ? error.message : "미리보기를 불러올 수 없습니다.");
-      }
-    }
-    void load();
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [url, markdown, attempt]);
-
-  if (failure) return (
-    <div className="doc-state" role="alert">
-      <AlertCircle aria-hidden="true" />
-      <p>{failure}</p>
-      <div className="doc-actions">
-        <button className="doc-button" onClick={() => setAttempt(attempt + 1)}><RotateCw size={15} />다시 시도</button>
-        {file.webViewLink && <a className="doc-button" href={file.webViewLink} target="_blank" rel="noreferrer">원본 열기<ArrowUpRight size={15} /></a>}
-      </div>
-    </div>
-  );
-  if (source === null) return <div className="doc-state" role="status"><LoaderCircle className="doc-spin" />미리보기 불러오는 중…</div>;
-  if (markdown) return <MarkdownBody text={source} />;
-  return (
-    <div className="doc-pdf">
-      <div className="doc-pdf-toolbar">
-        <span>{file.kind === "sheet" ? "스프레드시트 · PDF 미리보기" : "PDF 미리보기"}</span>
-        <a href={source} target="_blank" rel="noreferrer">새 탭에서 보기<ArrowUpRight size={14} /></a>
-      </div>
-      <iframe src={source} title={file.name + " 미리보기"} />
-    </div>
-  );
-}
 
 function formattedDate(raw: string) {
   const date = new Date(raw);

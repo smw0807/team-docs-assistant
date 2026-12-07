@@ -1,4 +1,4 @@
-import { DocumentScreen } from "@/components/document-screen";
+import { DocumentScreen } from "@/components/document/document-screen";
 
 export default async function EditDocumentPage({
   params,

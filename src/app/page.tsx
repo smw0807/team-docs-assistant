@@ -1,4 +1,4 @@
-import { Workspace } from "@/components/workspace";
+import { Workspace } from "@/components/workspace/workspace";
 import { FILE_KIND_LABELS, type FileKind } from "@/lib/types";
 
 type Query = Record<string, string | string[] | undefined>;
