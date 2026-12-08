@@ -14,6 +14,8 @@ Folio는 Next.js App Router 앱이다. 브라우저는 같은 앱의 `/api`를 �
 ## 기능을 추적하는 경로
 
 - **검색** — `/?q=…`의 워크스페이스가 `GET /api/files`를 호출한다. 데모와 Drive 모두 `parseSearch`로 키워드·형식·기간을 구한다. Drive는 이를 검색 조건으로 변환하고 다음 페이지가 있으면 `nextPageToken`을 반환한다.
+- **본문 발췌** — 워크스페이스는 내용 질문을 [발췌 API](../src/app/api/excerpts/route.ts)로 보낸다. 서버는 Drive 키워드 검색 결과를 우선하고 같은 형식·기간의 최근 파일로 보완해 최대 12개 후보를 읽는다. [Google 원문 읽기](../src/lib/google/excerpt-source.ts)는 파일별 권한을 확인한 뒤 Drive 내보내기 또는 원본 다운로드를 사용한다. [구절 선택](../src/lib/excerpts.ts)은 본문, 소제목, 표 머리글과 질문 단어의 일치를 기준으로 순위를 정하고 최대 5개 문서에서 각각 3개 구절을 반환한다. 원문은 해당 요청 안에서 처리하며 발췌 응답은 캐시하지 않는다.
+- **파일별 발췌 범위** — 텍스트와 첫 시트의 CSV는 2 MiB까지, 시트는 10,000행까지 처리한다. PDF는 8 MiB, 100쪽, 추출된 텍스트 100만 자까지 처리한다. 한도를 넘거나 다운로드가 제한된 파일은 건너뛰고 부분 검색임을 표시한다.
 - **미리보기** — 문서 화면이 `GET /api/files/[id]`로 형식과 권한을 읽는다. `/preview`는 PDF 또는 UTF-8 텍스트를 반환한다. 데모 Google 문서의 보기 화면은 `/content`의 문단을 표시한다.
 - **저장** — 편집 화면은 `GET /api/files/[id]/content`에서 읽은 버전과 변경한 문단을 같은 경로에 `PATCH`한다. Google은 Docs API에 조건부 쓰기를 요청하고, 데모는 서버 임시 디렉터리에 다음 버전의 스냅샷을 원자적으로 게시한다. 성공 시 화면은 응답의 새 버전을 다음 저장의 기준으로 삼는다.
 - **인증** — `/api/auth/login`에서 시작해 `/api/auth/callback`이 OAuth 응답을 확인하고 암호화된 HttpOnly 세션 쿠키를 발급한다. 화면은 `GET /api/session`으로 연결 상태를 확인한다. 환경 변수와 리디렉션 URI는 [README](../README.md)에 정의되어 있다.

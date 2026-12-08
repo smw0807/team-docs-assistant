@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, PATCH } from "@/app/api/files/[id]/content/route";
+import { readSampleExcerptSource } from "@/lib/demo";
 import { getConnection, saveGoogleDocument } from "@/lib/google";
 import type { EditableDocument } from "@/lib/types";
 
@@ -59,8 +60,10 @@ it("saves once per revision on the demo origin and isolates the saved text by br
   expect(saved.revision).not.toBe(initial.revision);
   expect(["첫 번째 수정", "두 번째 수정"]).toContain(saved.paragraphs[0].text);
   expect(saved.paragraphs.slice(1)).toEqual(initial.paragraphs.slice(1));
+  expect((await readSampleExcerptSource(id))[0].text).toBe(saved.paragraphs[0].text);
   cookie = undefined;
   expect(await read()).toEqual(initial);
+  expect((await readSampleExcerptSource(id))[0].text).toBe(initial.paragraphs[0].text);
   expect(saveGoogleDocument).not.toHaveBeenCalled();
 });
 

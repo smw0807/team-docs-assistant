@@ -147,6 +147,18 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .notice button { border: none; background: transparent; color: inherit; text-decoration: underline; }
 .chat-query { display: flex; align-items: center; gap: 8px; margin: 0 0 17px auto; max-width: 90%; width: fit-content; color: #315640; background: #eaf1e6; border-radius: 12px 12px 3px 12px; padding: 10px 14px; font-size: 13px; overflow-wrap: anywhere; }
 .chat-query svg { flex-shrink: 0; }
+.excerpt-results { display: grid; gap: 14px; }
+.excerpt-source { padding: clamp(16px, 2.5vw, 24px); border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.excerpt-source h3 { margin: 0; }
+.excerpt-source-link { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; border-radius: 4px; color: var(--forest); }
+.excerpt-source-link small, .excerpt-source-link strong { display: block; }
+.excerpt-source-link small { color: var(--muted); font-size: 11px; font-weight: 500; }
+.excerpt-source-link strong { margin-top: 3px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.excerpt-source-link svg { flex-shrink: 0; }
+.excerpt-source-link:hover strong { text-decoration: underline; }
+.excerpt-source figure { margin: 16px 0 0; padding-left: 14px; border-left: 3px solid #cdddc9; overflow-wrap: anywhere; }
+.excerpt-source figcaption { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.excerpt-source blockquote { margin: 4px 0 0; font-size: 14px; line-height: 1.75; white-space: pre-wrap; tab-size: 4; }
 .count { font-size: 12px; color: #4c6c54; background: #eaf0e5; border-radius: 6px; padding: 2px 6px; }
 .library-heading { padding-top: 8px; }
 .section-kicker { display: flex; align-items: center; gap: 7px; color: #607562; font-size: 12px; margin-bottom: 14px; }

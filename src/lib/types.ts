@@ -30,3 +30,12 @@ export type EditableDocument = {
 };
 
 export type ParagraphEdit = Pick<DocumentParagraph, "key" | "text">;
+
+export type ExcerptSearchResult = {
+  mode: "demo" | "google";
+  sources: {
+    file: DriveFile;
+    excerpts: { text: string; location: string }[];
+  }[];
+  partial: boolean;
+};

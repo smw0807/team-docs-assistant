@@ -58,11 +58,41 @@ const formatTerms: [FileKind, RegExp][] = [
   ["doc", /(?:(?:구글|google)\s*(?:문서|docs?)|\bdocs\b)(?:으로|에서|로|만|를|을)?/],
 ];
 
-export function parseSearch(query: string, now = new Date()): Search {
+const findFiles = /(?:찾아|검색해|추천해)\s*(?:줘|주세요|줄래(?:요)?|줄\s*수\s*있어(?:요)?)?$/u;
+const fileAsObject = /(?:파일|문서|자료|목록|파일명|문서명|파일\s*이름|문서\s*이름)(?:들)?(?:이|가|을|를|은|는|만)?\s*(?:알려|보여|있|없|뭐|무엇|어디)/u;
+const contentRequest = /(?:알려|설명해|정리해|요약해|발췌해|인용해)\s*(?:줘|주세요|줄래|줄래요|줄\s*수\s*있어(?:요)?)$/u;
+const showPassage = /(?:내용|본문|문단|구절|문장|항목|근거|조건)(?:을|를|만)?\s*(?:보여|찾아)\s*(?:줘|주세요)$/u;
+const askForQuote = /(?:발췌|인용)해서\s*(?:보여\s*)?(?:줘|주세요)$/u;
+const questionEnding = /(?:뭐야|뭐예요|뭔가요|무엇인가요|뭔지|누구야|누구예요|언제야|어떻게\s*(?:돼|돼요|되죠)|인가요|나요|습니까)$/u;
+const questionFillers = new Set([
+  "대해", "대해서", "관해", "관해서", "내용", "본문", "구절", "문단", "문장", "일부", "근거",
+  "뭐야", "뭐예요", "뭔가요", "뭐", "무엇", "무엇인가요", "어떻게", "누가", "누구", "누구야", "누구예요", "언제",
+  "어떤", "어디", "왜", "뭔지", "해야", "해", "하나요", "되나요", "돼", "돼요", "되죠", "할", "수", "있어", "있어요",
+]);
+
+/**
+ * 파일 목록을 요청하는 표현과 본문의 답을 묻는 표현을 구별한다.
+ * @example isContentQuestion("모듈 이수 조건에 대해 알려줘") // 본문 발췌 요청
+ */
+export const isContentQuestion = (query: string): boolean => {
+  const input = query.normalize("NFKC").trim();
+  const statement = input.replace(/[?!.。]+$/u, "").trim();
+  if (showPassage.test(statement) || askForQuote.test(statement)) return true;
+  if (findFiles.test(statement) || fileAsObject.test(statement)) return false;
+  return input.endsWith("?") || contentRequest.test(statement) || questionEnding.test(statement);
+};
+
+/**
+ * 검색어나 질문에서 파일 형식, 서울 기준 수정 기간, 본문 검색에 쓸 핵심어를 구한다.
+ * @example parseSearch("모듈 이수 조건에 대해 알려줘").terms // ["모듈", "이수", "조건"]
+ */
+export const parseSearch = (query: string, now = new Date()): Search => {
   let input = query.normalize("NFKC").toLowerCase().trim();
+  const question = isContentQuestion(input);
+  if (question) input = input.replace(/[?!.。]+$/u, "").trim().replace(contentRequest, " ").replace(askForQuote, " ");
   let kind: Search["kind"];
   if (/\S\.(?:md|markdown)(?=\s|$)/u.test(input)) {
-    // Keep the whole filename as a search term for Drive's prefix-based name lookup.
+    // Drive의 파일명 검색에 전달할 수 있도록 확장자를 포함한 이름을 유지한다.
     kind = "markdown";
   } else {
     const format = formatTerms.find(([, pattern]) => pattern.test(input));
@@ -73,8 +103,9 @@ export function parseSearch(query: string, now = new Date()): Search {
   }
   const { input: keywords, after, before } = dateWindow(input, now);
   const terms = (keywords.match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu) ?? [])
-    .filter((word) => !stopwords.has(word))
+    .filter((word) => !stopwords.has(word) && !(question && questionFillers.has(word)))
     .map((word) => word.replace(/(?<=[가-힣])(?:에서|으로|에도|들을|들은|들이|만을|은|는|을|를|에|만)$/u, ""))
-    .filter((word) => word && !stopwords.has(word));
+    .map((word) => question ? word.replace(/(?<=[\p{L}\p{N}]{2})(?:인가요|이야|이|가|의)$/u, "") : word)
+    .filter((word) => word && !stopwords.has(word) && !(question && questionFillers.has(word)));
   return { terms: [...new Set(terms)], kind, after, before };
-}
+};

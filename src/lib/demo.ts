@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cookies } from "next/headers";
 import { HttpError } from "./errors";
+import type { SourceSection } from "./excerpts";
 import { parseSearch } from "./search";
 import type { DriveFile, EditableDocument, ParagraphEdit } from "./types";
 
@@ -190,9 +191,13 @@ function asDocument(state: Snapshot): EditableDocument {
   };
 }
 
-export async function listSamples(query: string): Promise<{ files: DriveFile[] }> {
+/**
+ * 검색어나 미리 해석한 필터로 현재 브라우저의 샘플 목록을 조회한다.
+ * @example const { files } = await listSamples("온보딩 문서 찾아줘");
+ */
+export const listSamples = async (query: string | ReturnType<typeof parseSearch>): Promise<{ files: DriveFile[] }> => {
   const session = await sampleSession();
-  const search = parseSearch(query);
+  const search = typeof query === "string" ? parseSearch(query) : query;
   const rows = await Promise.all(samples.map(async (sample) => {
     const state = await latest(sample, session);
     const file = metadata(sample, state);
@@ -207,7 +212,7 @@ export async function listSamples(query: string): Promise<{ files: DriveFile[] }
     files: rows.filter((file): file is DriveFile => Boolean(file))
       .sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime)),
   };
-}
+};
 
 export async function getSample(id: string): Promise<DriveFile> {
   const sample = findSample(id);
@@ -220,6 +225,31 @@ export async function previewSample(id: string): Promise<Buffer> {
   if (sample.kind === "doc") throw new HttpError(415, "샘플 Google 문서는 본문 보기에서 열 수 있습니다.");
   return readFile(join(process.cwd(), "public", "samples", `${sample.id}.pdf`));
 }
+
+/**
+ * 뷰어에 표시되는 샘플 원문과 현재 쿠키에 저장된 최신 문단에서 발췌할 텍스트를 읽는다.
+ * @example const sections = await readSampleExcerptSource("demo-onboarding");
+ */
+export const readSampleExcerptSource = async (id: string): Promise<SourceSection[]> => {
+  const sample = findSample(id);
+  if (sample.kind === "markdown") return [{ text: (await previewSample(id)).toString("utf8") }];
+  if (sample.kind !== "doc") {
+    const { readPdfExcerptSource } = await import("./pdf-excerpt-source");
+    return readPdfExcerptSource(await previewSample(id));
+  }
+  const document = asDocument(await latest(sample, await sampleSession()));
+  const sections: SourceSection[] = [];
+  let heading = "";
+  for (const [index, paragraph] of document.paragraphs.entries()) {
+    if (paragraph.style === "heading") heading = paragraph.text.trim().slice(0, 160);
+    else sections.push({
+      text: paragraph.text,
+      context: heading,
+      location: [heading, `${index + 1}번째 문단`].filter(Boolean).join(" · "),
+    });
+  }
+  return sections;
+};
 
 export async function readSample(id: string): Promise<EditableDocument> {
   const sample = findSample(id);

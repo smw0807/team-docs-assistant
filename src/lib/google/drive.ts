@@ -93,8 +93,14 @@ function literal(value: string) {
   return "'" + value.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
 }
 
-export async function listGoogleFiles(query: string, pageToken?: string): Promise<{ files: DriveFile[]; nextPageToken?: string }> {
-  const { terms, kind, after, before } = parseSearch(query);
+type DrivePage = { files: DriveFile[]; nextPageToken?: string };
+type ParsedSearch = ReturnType<typeof parseSearch>;
+
+/**
+ * 같은 형식·기간 필터를 적용하고 파일 검색과 발췌 후보 검색에 맞는 Drive 쿼리를 만든다.
+ * @example const params = fileListParams(parseSearch("온보딩 PDF"), "all");
+ */
+const fileListParams = ({ terms, kind, after, before }: ParsedSearch, match: "all" | "any") => {
   const mimeTypes = kind ? mimeTypesByKind[kind] : Object.values(mimeTypesByKind).flat();
   const format = "(" + mimeTypes.map(type => "mimeType = " + literal(type)).join(" or ") + ")";
   const conditions = ["trashed = false", format];
@@ -102,33 +108,76 @@ export async function listGoogleFiles(query: string, pageToken?: string): Promis
     const word = literal(term);
     return "(name contains " + word + " or fullText contains " + word + ")";
   });
-  // A pasted multiword title can match by name even before its contents are indexed.
-  if (terms.length > 1) conditions.push("(name contains " + literal(terms.join(" ")) + " or (" + matches.join(" and ") + "))");
+  // 완전한 파일명 검색은 유지하고 내용 질문에서는 일부 단어만 색인된 파일도 후보로 삼는다.
+  if (terms.length > 1) conditions.push("(name contains " + literal(terms.join(" ")) + " or (" + matches.join(match === "all" ? " and " : " or ") + "))");
   else if (matches.length) conditions.push(matches[0]);
   if (after) conditions.push("modifiedTime >= " + literal(after));
   if (before) conditions.push("modifiedTime < " + literal(before));
-  const url = new URL(DRIVE_FILES);
   const params = new URLSearchParams({
     driveId: configuredDriveId(), corpora: "drive", includeItemsFromAllDrives: "true", supportsAllDrives: "true",
     spaces: "drive", fields: "nextPageToken,files(" + FIELDS + ")", q: conditions.join(" and "), pageSize: "30",
   });
-  // Drive ranks fullText results itself and rejects requests that also specify orderBy.
+  // 본문 검색 순위는 Drive가 결정하므로 키워드가 없는 목록만 수정 시각으로 정렬한다.
   if (terms.length === 0) params.set("orderBy", "modifiedTime desc");
+  return params;
+};
+
+/**
+ * Drive 목록 한 페이지에서 현재 드라이브에 속한 지원 파일만 추린다.
+ * @example const page = await readFilePage(params, nextPageToken);
+ */
+const readFilePage = async (params: URLSearchParams, token?: string): Promise<DrivePage> => {
+  const url = new URL(DRIVE_FILES);
+  url.search = params.toString();
+  if (token) url.searchParams.set("pageToken", token);
+  const page = await (await googleFetch(url)).json() as { files?: FileResource[]; nextPageToken?: string };
+  const files: DriveFile[] = [];
+  for (const raw of page.files ?? []) {
+    const file = supportedFile(raw);
+    if (file) files.push(toFile(file));
+  }
+  return { files, nextPageToken: page.nextPageToken };
+};
+
+/**
+ * 일반 파일 검색에서 지원하지 않는 파일만 담긴 페이지를 건너뛴다.
+ * @example const page = await listGoogleFiles("온보딩 문서 찾아줘");
+ */
+export const listGoogleFiles = async (query: string, pageToken?: string): Promise<DrivePage> => {
+  const params = fileListParams(parseSearch(query), "all");
   let cursor = pageToken;
   do {
-    if (cursor) params.set("pageToken", cursor);
-    url.search = params.toString();
-    const page = await (await googleFetch(url)).json() as { files?: FileResource[]; nextPageToken?: string };
-    const files: DriveFile[] = [];
-    for (const raw of page.files ?? []) {
-      const file = supportedFile(raw);
-      if (file) files.push(toFile(file));
-    }
+    const page = await readFilePage(params, cursor);
+    if (page.files.length) return page;
     cursor = page.nextPageToken;
-    if (files.length) return { files, nextPageToken: cursor };
   } while (cursor);
   return { files: [] };
-}
+};
+
+/**
+ * Drive가 찾은 관련 파일을 먼저 선택하고, 남은 자리에는 같은 필터의 최근 파일을 담는다.
+ * @example const candidates = await listGoogleExcerptCandidates(parseSearch("모듈 이수 조건을 알려줘"));
+ */
+export const listGoogleExcerptCandidates = async (search: ParsedSearch) => {
+  const limit = 12;
+  const files = new Map<string, DriveFile>();
+  let cursor: string | undefined;
+  for (const filters of [search, { ...search, terms: [] }]) {
+    const params = fileListParams(filters, "any");
+    cursor = undefined;
+    // 일반 텍스트 MIME을 쓰는 비대상 파일이 많아도 질문 하나가 전체 드라이브를 순회하지 않게 한다.
+    for (let pageNumber = 0; pageNumber < 3; pageNumber++) {
+      const page = await readFilePage(params, cursor);
+      for (const file of page.files) {
+        if (!files.has(file.id) && files.size === limit) return { files: [...files.values()], partial: true };
+        files.set(file.id, file);
+      }
+      cursor = page.nextPageToken;
+      if (!cursor) break;
+    }
+  }
+  return { files: [...files.values()], partial: Boolean(cursor) };
+};
 
 export async function googlePreview(id: string) {
   const file = await getFileResource(id);

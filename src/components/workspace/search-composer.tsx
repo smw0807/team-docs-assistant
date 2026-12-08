@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { DriveMark } from "@/components/marks/drive-mark";
 
+/** 문서 이름이나 내용 질문을 입력받아 검색으로 보낸다. */
 export function SearchComposer({
   initial,
   onSearch,
@@ -29,7 +30,7 @@ export function SearchComposer({
         rows={2}
         aria-label="문서 검색어"
         maxLength={300}
-        placeholder="문서 이름이나 기억나는 내용을 입력하세요…"
+        placeholder="문서 이름이나 궁금한 내용을 입력하세요…"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {

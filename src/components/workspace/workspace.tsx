@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, FolderClosed, Layers2, Menu, Sparkles } from "lucide-react";
 import { FolderArt } from "@/components/marks/folder-art";
+import { isContentQuestion } from "@/lib/search";
 import { FILE_KIND_LABELS, type FileKind } from "@/lib/types";
 import { ConnectionDialog } from "./connection-dialog";
+import { ExcerptsSection } from "./excerpts-section";
 import { FilesSection } from "./files-section";
 import { fileKinds, libraryLink } from "./library-navigation";
 import { SearchComposer } from "./search-composer";
@@ -23,9 +25,10 @@ type WorkspaceProps = {
 const suggestions = [
   "온보딩 가이드 찾아줘",
   "최근 회의록 보여줘",
-  "제품 로드맵 찾아줘",
+  "문구 검토 담당자를 알려줘",
 ];
 
+/** 검색 의도에 맞는 결과와 라이브러리, 계정 연결 상태를 표시한다. */
 export function Workspace({ query, library, kind, authError }: WorkspaceProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [sessionError, setSessionError] = useState("");
@@ -220,7 +223,13 @@ export function Workspace({ query, library, kind, authError }: WorkspaceProps) {
               </div>
             </>
           )}
-          {session && (
+          {session && (!library && isContentQuestion(query) ? (
+            <ExcerptsSection
+              key={JSON.stringify([query, session.mode])}
+              query={query}
+              mode={session.mode}
+            />
+          ) : (
             <FilesSection
               key={JSON.stringify([query, library, kind, session.mode])}
               query={query}
@@ -228,7 +237,7 @@ export function Workspace({ query, library, kind, authError }: WorkspaceProps) {
               kind={kind}
               mode={session.mode}
             />
-          )}
+          ))}
         </main>
       </div>
 
