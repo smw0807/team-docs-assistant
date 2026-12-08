@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/excerpts/route";
+import { matchesExcerptAnchor } from "@/lib/excerpt-anchor";
 import { listGoogleExcerptCandidates } from "@/lib/google/drive";
 import { getConnection } from "@/lib/google/session";
 import { parseSearch } from "@/lib/search";
@@ -50,7 +51,9 @@ it("검색 색인에 없는 Markdown 표에서 인용하고 다운로드가 막�
   expect(data.sources.map(source => source.file.id)).toEqual(["handbook"]);
   expect(data.sources[0].excerpts.some(passage => passage.text.includes("결과물을 제출합니다."))).toBe(true);
   for (const passage of data.sources[0].excerpts) {
-    expect(markdown).toContain(passage.text);
+    expect(passage.anchor.section).toBe(0);
+    expect(matchesExcerptAnchor(markdown, passage.anchor)).toBe(true);
+    expect(markdown.slice(passage.anchor.start, passage.anchor.end)).toBe(passage.text);
     expect(passage.location).toBeTruthy();
     expect(passage).not.toHaveProperty("score");
   }

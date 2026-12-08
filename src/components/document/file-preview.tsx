@@ -1,15 +1,17 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { AlertCircle, ArrowUpRight, LoaderCircle, RotateCw } from "lucide-react";
-import type { DriveFile } from "@/lib/types";
+import type { DriveFile, ExcerptAnchor } from "@/lib/types";
 import { errorMessage } from "./document-request";
 import { MarkdownLoading } from "./markdown-loading";
 
 const MarkdownBody = dynamic(() => import("./markdown/markdown-body"), {
   loading: MarkdownLoading,
 });
+const PdfExcerptPreview = dynamic(() => import("./pdf-excerpt-preview"), { ssr: false });
 
-export function FilePreview({ url, file }: { url: string; file: DriveFile }) {
+/** 형식에 맞는 미리보기를 열고 원문을 읽은 뒤 발췌 좌표를 적용한다. */
+export function FilePreview({ url, file, anchor }: { url: string; file: DriveFile; anchor?: ExcerptAnchor | null }) {
   const markdown = file.kind === "markdown";
   const [attempt, setAttempt] = useState(0);
   const [source, setSource] = useState<string | null>(null);
@@ -55,7 +57,8 @@ export function FilePreview({ url, file }: { url: string; file: DriveFile }) {
     </div>
   );
   if (source === null) return <div className="doc-state" role="status"><LoaderCircle className="doc-spin" />미리보기 불러오는 중…</div>;
-  if (markdown) return <MarkdownBody text={source} />;
+  if (markdown) return <MarkdownBody text={source} anchor={anchor} />;
+  if (anchor) return <PdfExcerptPreview source={source} anchor={anchor} fileName={file.name} />;
   return (
     <div className="doc-pdf">
       <div className="doc-pdf-toolbar">

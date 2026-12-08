@@ -46,7 +46,7 @@ export const GET = async (request: Request): Promise<Response> => {
         const matches = selectExcerpts(search.terms, read.value, file.name);
         if (matches.length) ranked.push({
           file, score: matches[0].score,
-          excerpts: matches.map(({ text, location }) => ({ text, location })),
+          excerpts: matches.map(({ text, location, anchor }) => ({ text, location, anchor })),
         });
       }
     }

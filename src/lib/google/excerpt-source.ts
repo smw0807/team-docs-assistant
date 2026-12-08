@@ -2,6 +2,8 @@ import { parse } from "csv-parse/sync";
 import { HttpError } from "@/lib/errors";
 import type { SourceSection } from "@/lib/excerpts";
 import { maxPdfBytes, readPdfExcerptSource } from "@/lib/pdf-excerpt-source";
+import type { TextPreview } from "@/lib/text-preview";
+import type { FileKind } from "@/lib/types";
 import { getFileResource, googleFetch } from "./drive";
 
 const maxTextBytes = 2 * 1024 * 1024;
@@ -42,10 +44,10 @@ const readBoundedBody = async (response: Response, limit: number): Promise<Uint8
 };
 
 /**
- * Drive에서 CSV로 내보낸 첫 시트의 빈 행과 여러 줄 셀을 고려해 실제 행 번호를 붙인다.
- * @example const sections = readSheetRows("일정,담당자\n화요일,제품팀");
+ * 시트의 원래 셀을 보존하고 검색에서 사용하는 섹션과 화면의 행 번호를 대응시킨다.
+ * @example const sheet = readSheet("일정,담당자\n화요일,제품팀");
  */
-const readSheetRows = (text: string): SourceSection[] => {
+const readSheet = (text: string): Extract<TextPreview, { kind: "sheet" }> => {
   let rows: string[][];
   try {
     rows = parse(text, { relax_column_count: true, to: maxSheetRows + 1 });
@@ -58,14 +60,59 @@ const readSheetRows = (text: string): SourceSection[] => {
   const labels = rows[headerIndex]?.map(cell => cell.trim()).filter(Boolean) ?? [];
   const columnLabel = /^(?:이름|항목|담당|담당자|구분|상태|내용|설명|일정|과정|모듈|유형|비고|분류|ID|name|status|date|description|[가-힣\s]{1,15}(?:번호|여부|조건|일자|방식|담당자|이름|명))$/iu;
   const header = labels.length && labels.every(cell => columnLabel.test(cell)) ? rows[headerIndex].join("\t") : "";
-  return rows.flatMap((cells, index) => {
+  const sectionRows = rows.flatMap((cells, index) => {
     const text = cells.join("\t");
-    if (!text.trim() || (header && text === header)) return [];
-    return [{
-      text, location: `첫 번째 시트 · ${index + 1}행`, isTableRow: true,
-      ...(header && index > headerIndex && { context: header }),
-    }];
+    return text.trim() && text !== header ? [index] : [];
   });
+  return { kind: "sheet", rows, sectionRows, headerIndex: header ? headerIndex : -1 };
+};
+
+/**
+ * 발췌 검색과 위치 미리보기에서 동일한 드라이브·형식·다운로드 권한 검사를 사용한다.
+ * @example const file = await checkedFile(id);
+ */
+const checkedFile = async (id: string) => {
+  const file = await getFileResource(id);
+  if (!file.capabilities?.canDownload)
+    throw new HttpError(403, "이 문서는 다운로드 또는 내보내기가 제한되어 있습니다.");
+  return file;
+};
+
+/**
+ * Drive에서 파일 형식에 맞는 원본 또는 내보내기 결과를 크기 한도 안에서 읽는다.
+ * @example const bytes = await readSourceBytes(file.id, file.kind);
+ */
+const readSourceBytes = async (id: string, kind: FileKind) => {
+  const exportType = kind === "sheet" ? "text/csv" : kind === "doc" ? "text/plain" : undefined;
+  const url = new URL("https://www.googleapis.com/drive/v3/files/" + id + (exportType ? "/export" : ""));
+  url.search = new URLSearchParams(exportType
+    ? { mimeType: exportType }
+    : { alt: "media", supportsAllDrives: "true" }).toString();
+  const response = await googleFetch(url);
+  return readBoundedBody(response, kind === "pdf" ? maxPdfBytes : maxTextBytes);
+};
+
+/**
+ * 원문 좌표가 바뀌지 않도록 디코딩되지 않는 바이트는 오류로 처리한다.
+ * @example const text = decodeSource(bytes);
+ */
+const decodeSource = (bytes: Uint8Array) => {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new HttpError(422, "파일 내용을 UTF-8 텍스트로 읽을 수 없습니다.");
+  }
+};
+
+/**
+ * 발췌한 Google 문단이나 시트 행을 뷰어에서 같은 좌표로 표시할 수 있도록 원문을 제공한다.
+ * @example const preview = await readGoogleTextPreview(id);
+ */
+export const readGoogleTextPreview = async (id: string): Promise<TextPreview> => {
+  const { kind } = await checkedFile(id);
+  if (kind !== "doc" && kind !== "sheet") throw new HttpError(415, "이 파일은 기본 미리보기에서 열 수 있습니다.");
+  const text = decodeSource(await readSourceBytes(id, kind));
+  return kind === "sheet" ? readSheet(text) : { kind, text };
 };
 
 /**
@@ -73,23 +120,17 @@ const readSheetRows = (text: string): SourceSection[] => {
  * @example const sections = await readGoogleExcerptSource(file.id);
  */
 export const readGoogleExcerptSource = async (id: string): Promise<SourceSection[]> => {
-  const file = await getFileResource(id);
-  if (!file.capabilities?.canDownload)
-    throw new HttpError(403, "이 문서는 다운로드 또는 내보내기가 제한되어 있습니다.");
-  const exportType = file.kind === "sheet" ? "text/csv" : file.kind === "doc" ? "text/plain" : undefined;
-  const url = new URL("https://www.googleapis.com/drive/v3/files/" + id + (exportType ? "/export" : ""));
-  url.search = new URLSearchParams(exportType
-    ? { mimeType: exportType }
-    : { alt: "media", supportsAllDrives: "true" }).toString();
-  const response = await googleFetch(url);
-  const bytes = await readBoundedBody(response, file.kind === "pdf" ? maxPdfBytes : maxTextBytes);
-  if (file.kind === "pdf") return readPdfExcerptSource(bytes);
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    throw new HttpError(422, "파일 내용을 UTF-8 텍스트로 읽을 수 없습니다.");
+  const { kind } = await checkedFile(id);
+  const bytes = await readSourceBytes(id, kind);
+  if (kind === "pdf") return readPdfExcerptSource(bytes);
+  const text = decodeSource(bytes);
+  if (kind === "sheet") {
+    const { rows, sectionRows, headerIndex } = readSheet(text);
+    const header = rows[headerIndex]?.join("\t");
+    return sectionRows.map(index => ({
+      text: rows[index].join("\t"), location: `첫 번째 시트 · ${index + 1}행`, isTableRow: true,
+      ...(header && index > headerIndex && { context: header }),
+    }));
   }
-  if (file.kind === "sheet") return readSheetRows(text);
   return text.trim() ? [{ text }] : [];
 };

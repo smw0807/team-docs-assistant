@@ -1,3 +1,6 @@
+import { excerptDigest } from "./excerpt-anchor";
+import type { ExcerptAnchor } from "./types";
+
 export type SourceSection = {
   text: string;
   location?: string;
@@ -5,7 +8,7 @@ export type SourceSection = {
   isTableRow?: boolean;
 };
 
-type Excerpt = { text: string; location: string; score: number };
+type Excerpt = { text: string; location: string; score: number; anchor: ExcerptAnchor };
 
 const maxResults = 3;
 const divider = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/u;
@@ -25,9 +28,15 @@ const normalizeText = (value: string) => value.normalize("NFKC").toLowerCase();
  * 긴 원문은 문장 끝, 절 끝, 단어 끝 순으로 나눠 링크를 온전히 담은 연속 구간을 구한다.
  * @example quotePassages("이수를 확인합니다. 다음 과정으로 이동합니다.")
  */
-const quotePassages = (passage: string): string[] => {
-  if (passage.length <= maxCharacters) return [passage];
-  const parts: string[] = [];
+const quotePassages = (passage: string): { text: string; offset: number }[] => {
+  if (passage.length <= maxCharacters) return [{ text: passage, offset: 0 }];
+  const parts: { text: string; offset: number }[] = [];
+  // 경계의 공백만 제외하고 발췌문이 시작하는 원래 오프셋을 보존한다.
+  const addPart = (from: number, to: number) => {
+    const raw = passage.slice(from, to);
+    const text = raw.trim();
+    if (text) parts.push({ text, offset: from + raw.length - raw.trimStart().length });
+  };
   let start = 0;
   let lastEnd = 0;
   let sentenceEnd = 0;
@@ -37,10 +46,10 @@ const quotePassages = (passage: string): string[] => {
     const end = match.index + word.length;
     if (end - start > maxCharacters) {
       const cut = sentenceEnd > start ? sentenceEnd : clauseEnd > start ? clauseEnd : lastEnd;
-      if (cut > start) parts.push(passage.slice(start, cut).trim());
+      if (cut > start) addPart(start, cut);
       start = cut;
       if (end - start > maxCharacters && lastEnd > start) {
-        parts.push(passage.slice(start, lastEnd).trim());
+        addPart(start, lastEnd);
         start = lastEnd;
       }
       if (end - start > maxCharacters) start = match.index;
@@ -51,8 +60,8 @@ const quotePassages = (passage: string): string[] => {
     if (/[,;:，；：]$/u.test(word)) clauseEnd = end;
     lastEnd = end;
   }
-  if (lastEnd > start) parts.push(passage.slice(start, lastEnd).trim());
-  return parts.filter(Boolean);
+  if (lastEnd > start) addPart(start, lastEnd);
+  return parts;
 };
 
 /**
@@ -86,13 +95,16 @@ export const selectExcerpts = (terms: string[], sections: SourceSection[], fileN
   const fileTitle = normalizeText(fileName);
   const matches: Excerpt[] = [];
 
-  for (const section of sections) {
+  for (const [sectionIndex, section] of sections.entries()) {
     // 일반 텍스트 소제목과 설명을 함께 인용할 때 원본의 줄바꿈도 보존한다.
     const lines = section.isTableRow ? [section.text] : section.text.split(/(?<=\n)|(?<=\r)(?!\n)/u);
     const headings: string[] = [];
     let tableHeader = "";
     let fence = "";
+    let nextLineStart = 0;
     for (const [index, rawLine] of lines.entries()) {
+      const lineStart = nextLineStart;
+      nextLineStart += rawLine.length;
       const line = rawLine.trim();
       const marker = line.match(/^(`{3,}|~{3,})/u)?.[1];
       if (marker && (!fence || (marker.startsWith(fence) && marker === line))) {
@@ -128,7 +140,7 @@ export const selectExcerpts = (terms: string[], sections: SourceSection[], fileN
       const title = fileTitle + " " + normalizeText(headings.slice(0, -1).join(" "));
 
       // 긴 줄의 뒤쪽에 검색어가 있어도 원문 그대로의 연속된 구간을 인용한다.
-      for (const text of quotePassages(passage)) {
+      for (const { text, offset } of quotePassages(passage)) {
         const visibleText = normalizeText(text.replace(markdownLink, "$1"));
         const score = passageScore(keywords, visibleText, context, title);
         if (!score || (matches.length === maxResults && score <= matches[maxResults - 1].score)) continue;
@@ -137,7 +149,9 @@ export const selectExcerpts = (terms: string[], sections: SourceSection[], fileN
           if (matches[duplicate].score >= score) continue;
           matches.splice(duplicate, 1);
         }
-        matches.push({ text, location, score });
+        const start = lineStart + rawLine.length - rawLine.trimStart().length + offset;
+        const anchor = { section: sectionIndex, start, end: start + text.length, digest: excerptDigest(text) };
+        matches.push({ text, location, score, anchor });
         matches.sort((left, right) => right.score - left.score);
         if (matches.length > maxResults) matches.pop();
       }

@@ -31,11 +31,18 @@ export type EditableDocument = {
 
 export type ParagraphEdit = Pick<DocumentParagraph, "key" | "text">;
 
+export type ExcerptAnchor = {
+  section: number;
+  start: number;
+  end: number;
+  digest: string;
+};
+
 export type ExcerptSearchResult = {
   mode: "demo" | "google";
   sources: {
     file: DriveFile;
-    excerpts: { text: string; location: string }[];
+    excerpts: { text: string; location: string; anchor: ExcerptAnchor }[];
   }[];
   partial: boolean;
 };

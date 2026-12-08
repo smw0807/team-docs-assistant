@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle, ArrowLeft, ArrowUpRight, Check, ChevronRight,
   Clock3, FileText, LoaderCircle, LockKeyhole, Pencil, RotateCw, Save,
 } from "lucide-react";
 import { FILE_KIND_LABELS, type DriveFile, type EditableDocument } from "@/lib/types";
+import { matchesExcerptAnchor, parseExcerptHash } from "@/lib/excerpt-anchor";
 import { errorMessage, readJson } from "./document-request";
 import { FilePreview } from "./file-preview";
+import { GoogleTextPreview } from "./google-text-preview";
+import { HighlightedText } from "./highlighted-text";
+import { useExcerptHash } from "./use-excerpt-hash";
 import { useUnsavedChanges } from "./use-unsaved-changes";
 import "./document.css";
 
@@ -22,9 +26,12 @@ function formattedDate(raw: string) {
   }).format(date);
 }
 
+/** 파일을 열고 출처 링크로 들어오면 같은 원문에서 검증한 구절을 강조한다. */
 export function DocumentScreen({ id, editing }: { id: string; editing: boolean }) {
   const stem = "/api/files/" + encodeURIComponent(id);
   const viewPath = "/documents/" + encodeURIComponent(id);
+  const hash = useExcerptHash();
+  const anchor = useMemo(() => editing ? null : parseExcerptHash(hash), [hash, editing]);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -54,6 +61,10 @@ export function DocumentScreen({ id, editing }: { id: string; editing: boolean }
 
   const file = snapshot?.file;
   const content = snapshot?.content;
+  // 데모 문서의 검색 섹션은 소제목을 제외한 본문 문단 순서다.
+  const paragraphAtAnchor = anchor && content?.paragraphs.filter(p => p.style !== "heading")[anchor.section];
+  const selectedKey = anchor && paragraphAtAnchor && matchesExcerptAnchor(paragraphAtAnchor.text, anchor)
+    ? paragraphAtAnchor.key : undefined;
   const edits = (content?.paragraphs ?? [])
     .filter(p => p.editable && draft[p.key] !== undefined && draft[p.key] !== p.text)
     .map(p => ({ key: p.key, text: draft[p.key] }));
@@ -161,6 +172,7 @@ export function DocumentScreen({ id, editing }: { id: string; editing: boolean }
               </span> : !file.canEdit && <span><LockKeyhole size={12} />읽기 전용</span>}
           </div>
         </div>
+        {!editing && hash.startsWith("#excerpt=") && !anchor && <p className="doc-error-banner" role="status">발췌 위치 링크를 읽을 수 없습니다.</p>}
         {saveError && <div className="doc-error-banner" role="alert">
           <AlertCircle size={18} />
           <div><p>{saveError}</p>
@@ -179,12 +191,17 @@ export function DocumentScreen({ id, editing }: { id: string; editing: boolean }
           <p>{file.kind === "doc" ? "이 문서를 수정하려면 편집 권한이 필요합니다." : "이 파일은 뷰어에서 확인할 수 있습니다."}</p>
           <Link href={viewPath} className="doc-button">문서 보기</Link>
         </div> : content ? <article className={"doc-paper" + (editing ? " doc-editor" : "")} aria-label={editing ? "문서 본문 편집" : "문서 본문"}>
+          {anchor && selectedKey === undefined && <p role="status" className="doc-error-banner">현재 문서에서 발췌 위치를 찾을 수 없습니다.</p>}
           {(!content.paragraphs.length || (!editing && content.paragraphs.every(p => !p.text.trim()))) && <p className="doc-empty">문서에 표시할 본문이 없습니다.</p>}
           {content.paragraphs.map((paragraph, index) => {
             const heading = paragraph.style === "heading";
             if (!editing || !paragraph.editable) {
               const Block = heading ? "h2" : "p";
-              return <Block key={paragraph.key} className={heading ? "doc-section-heading" : "doc-paragraph"}>{paragraph.text || "\u00a0"}</Block>;
+              return <Block key={paragraph.key} className={heading ? "doc-section-heading" : "doc-paragraph"}>
+                {anchor && selectedKey === paragraph.key
+                  ? <HighlightedText text={paragraph.text} start={anchor.start} end={anchor.end} />
+                  : paragraph.text || "\u00a0"}
+              </Block>;
             }
             const value = draft[paragraph.key] ?? paragraph.text;
             return <div className={"doc-field" + (heading ? " doc-field-heading" : "")} key={paragraph.key}>
@@ -197,7 +214,9 @@ export function DocumentScreen({ id, editing }: { id: string; editing: boolean }
                 }} />
             </div>;
           })}
-        </article> : <FilePreview key={file.id} url={stem + "/preview"} file={file} />}
+        </article> : anchor && snapshot.mode === "google" && (file.kind === "doc" || file.kind === "sheet") ? (
+          <GoogleTextPreview url={stem + "/preview?format=source"} kind={file.kind} viewPath={viewPath} anchor={anchor} />
+        ) : <FilePreview key={file.id} url={stem + "/preview"} file={file} anchor={anchor} />}
       </div>}
     </main>
   );

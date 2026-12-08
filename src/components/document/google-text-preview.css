@@ -1,0 +1,45 @@
+.doc-google-source {
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--doc-line);
+  border-radius: 13px;
+}
+.doc-google-source .doc-pdf-toolbar { border-bottom: 1px solid var(--doc-line); }
+.doc-source-text {
+  padding: clamp(20px, 4vw, 48px);
+  white-space: pre-wrap;
+  tab-size: 4;
+  line-height: 1.85;
+}
+.doc-source-notice { margin: 12px 18px; color: var(--doc-muted); font-size: 14px; }
+.doc-sheet-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px;
+  font-size: 12px;
+  color: var(--doc-muted);
+}
+.doc-sheet-source { min-width: 100%; border-collapse: collapse; font-size: 14px; }
+.doc-sheet-source :is(th, td) {
+  min-width: 7em;
+  max-width: 32em;
+  padding: .42em .8em;
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-wrap;
+  border: 1px solid var(--doc-line);
+}
+.doc-sheet-source th { background: #f3f5f0; }
+.doc-sheet-source .doc-row-number {
+  min-width: 3em;
+  width: 3em;
+  color: var(--doc-muted);
+  font-weight: 500;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.doc-sheet-selected { background: #fff9e8; }
+.doc-sheet-selected .doc-row-number { color: var(--doc-ink); border-inline-start: 3px solid #ae801e; }

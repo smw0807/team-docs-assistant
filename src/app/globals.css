@@ -158,6 +158,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .excerpt-source-link:hover strong { text-decoration: underline; }
 .excerpt-source figure { margin: 16px 0 0; padding-left: 14px; border-left: 3px solid #cdddc9; overflow-wrap: anywhere; }
 .excerpt-source figcaption { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.excerpt-source figcaption a { display: inline-flex; align-items: center; gap: 3px; color: var(--forest); text-decoration: underline; text-underline-offset: 3px; }
 .excerpt-source blockquote { margin: 4px 0 0; font-size: 14px; line-height: 1.75; white-space: pre-wrap; tab-size: 4; }
 .count { font-size: 12px; color: #4c6c54; background: #eaf0e5; border-radius: 6px; padding: 2px 6px; }
 .library-heading { padding-top: 8px; }

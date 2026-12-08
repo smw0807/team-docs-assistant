@@ -1,9 +1,8 @@
 import { HttpError } from "./errors";
 import type { SourceSection } from "./excerpts";
+import { maxPdfBytes, maxPdfCharacters, maxPdfPages, pdfPageText } from "./pdf-page-text";
 
-export const maxPdfBytes = 8 * 1024 * 1024;
-const maxPdfPages = 100;
-const maxPdfCharacters = 1_000_000;
+export { maxPdfBytes } from "./pdf-page-text";
 
 /**
  * PDF의 텍스트 레이어를 페이지 순서대로 읽어 뷰어에서 확인할 쪽수를 붙인다.
@@ -24,15 +23,10 @@ export const readPdfExcerptSource = async (bytes: Uint8Array): Promise<SourceSec
       for (let number = 1; number <= pdf.numPages; number += 1) {
         const page = await pdf.getPage(number);
         const content = await page.getTextContent();
-        const parts: string[] = [];
-        for (const item of content.items) {
-          if (!("str" in item)) continue;
-          characters += item.str.length + 1;
-          if (characters > maxPdfCharacters) throw sizeError();
-          parts.push(item.str, item.hasEOL ? "\n" : "");
-        }
-        // 일부 PDF는 공백 글리프를 제어 문자로 인코딩한다. 본래의 탭과 줄바꿈은 보존한다.
-        const text = parts.join("").replace(/[^\P{Cc}\t\r\n]/gu, " ").trim();
+        const size = content.items.reduce((sum, item) => sum + ("str" in item ? item.str.length + 1 : 0), 0);
+        characters += size;
+        if (characters > maxPdfCharacters) throw sizeError();
+        const { text } = pdfPageText(content.items);
         if (text) sections.push({ text, location: `${number}쪽` });
         page.cleanup();
       }

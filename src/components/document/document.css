@@ -115,6 +115,15 @@
   opacity: .53;
   cursor: default;
 }
+.doc-screen .excerpt-highlight {
+  background-color: #ffeb9e;
+  color: #302816;
+  border-radius: 2px;
+  outline: 2px solid #a87520;
+  outline-offset: 1px;
+  scroll-margin-block: 5rem 2rem;
+  box-decoration-break: clone;
+}
 .doc-workspace {
   max-width: 960px;
   margin: auto;

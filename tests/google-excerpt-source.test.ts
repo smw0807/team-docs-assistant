@@ -1,8 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { readGoogleExcerptSource } from "@/lib/google/excerpt-source";
+import { GET as previewFile } from "@/app/api/files/[id]/preview/route";
+import { readGoogleExcerptSource, readGoogleTextPreview } from "@/lib/google/excerpt-source";
+import { getConnection } from "@/lib/google/session";
+import { matchesExcerptAnchor } from "@/lib/excerpt-anchor";
+import { selectExcerpts } from "@/lib/excerpts";
 
 vi.mock("@/lib/google/session", () => ({
+  getConnection: vi.fn(),
   accessToken: async () => "test-token",
   configuredDriveId: () => "team-drive",
 }));
@@ -53,6 +58,41 @@ it("keeps a sheet's first data row when there is no recognizable header", async 
     { text: "1\t95%", location: "첫 번째 시트 · 1행", isTableRow: true },
     { text: "2\t60%", location: "첫 번째 시트 · 2행", isTableRow: true },
   ]);
+});
+
+it("시트 뷰어의 실제 셀에서 머리글·빈 행 다음의 발췌 범위를 검증한다", async () => {
+  const csv = '모듈명,이수 조건\r\n강의,시청\r\n,\r\n퀴즈,"시험\n통과"';
+  for (let i = 0; i < 2; i++) {
+    upstream.mockResolvedValueOnce(Response.json(sheet)).mockResolvedValueOnce(new Response(csv));
+  }
+  const [match] = selectExcerpts(["퀴즈"], await readGoogleExcerptSource("file"), sheet.name);
+  const preview = await readGoogleTextPreview("file");
+  if (preview.kind !== "sheet") throw new Error("시트 미리보기가 필요합니다.");
+  const row = preview.sectionRows[match.anchor.section];
+  expect(row).toBe(3);
+  expect(preview.rows[row]).toEqual(["퀴즈", "시험\n통과"]);
+  expect(matchesExcerptAnchor(preview.rows[row].join("\t"), match.anchor)).toBe(true);
+});
+
+it("발췌용 원문도 읽기 전용 계정의 현재 다운로드 제한을 따른다", async () => {
+  upstream.mockResolvedValueOnce(Response.json({ ...sheet, capabilities: { canDownload: false } }));
+  await expect(readGoogleTextPreview("file")).rejects.toMatchObject({ status: 403 });
+  expect(upstream).toHaveBeenCalledTimes(1);
+});
+
+it("발췌용 미리보기 경로는 현재 연결을 검사하고 문서의 줄바꿈을 그대로 반환한다", async () => {
+  const request = new Request("http://localhost/api/files/file/preview?format=source");
+  const context = { params: Promise.resolve({ id: "file" }) };
+  vi.mocked(getConnection).mockResolvedValueOnce({ configured: true, connected: false });
+  expect((await previewFile(request, context)).status).toBe(401);
+  expect(upstream).not.toHaveBeenCalled();
+  const text = "절차\r\n첫 번째 구절\r\n두 번째 구절";
+  vi.mocked(getConnection).mockResolvedValueOnce({ configured: true, connected: true });
+  upstream.mockResolvedValueOnce(Response.json({ ...markdown, mimeType: "application/vnd.google-apps.document" }))
+    .mockResolvedValueOnce(new Response(text));
+  const response = await previewFile(request, context);
+  expect(response.headers.get("cache-control")).toContain("private, no-store");
+  expect(await response.json()).toEqual({ kind: "doc", text });
 });
 
 it("uses a recognizable header after a preamble and ignores repeated header rows as evidence", async () => {
