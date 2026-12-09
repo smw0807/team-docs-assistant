@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { DriveMark } from "@/components/marks/drive-mark";
+import { isContentQuestion } from "@/lib/search";
 
 /** 문서 이름이나 내용 질문을 입력받아 검색으로 보낸다. */
 export function SearchComposer({
@@ -13,6 +14,8 @@ export function SearchComposer({
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const [value, setValue] = useState(initial);
+  const query = value.trim();
+  const action = query ? (isContentQuestion(query) ? "본문 발췌" : "파일 검색") : "검색";
   useEffect(() => {
     if (window.location.hash === "#search") inputRef.current?.focus();
   }, [inputRef]);
@@ -29,6 +32,7 @@ export function SearchComposer({
         ref={inputRef}
         rows={2}
         aria-label="문서 검색어"
+        aria-describedby="search-guide"
         maxLength={300}
         placeholder="문서 이름이나 궁금한 내용을 입력하세요…"
         value={value}
@@ -52,11 +56,11 @@ export function SearchComposer({
         </span>
         <button
           type="submit"
-          aria-label="문서 검색"
-          disabled={!value.trim()}
+          disabled={!query}
           className="send-button"
         >
-          <ArrowUp size={19} />
+          {action}
+          <ArrowUp size={16} aria-hidden="true" />
         </button>
       </div>
     </form>

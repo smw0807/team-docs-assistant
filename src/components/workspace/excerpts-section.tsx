@@ -48,7 +48,7 @@ export const ExcerptsSection = ({ query, mode }: { query: string; mode: Session[
       <div className="list-heading">
         <div className="list-heading-title">
           <BookOpen size={19} aria-hidden="true" />
-          <h2 id="excerpts-heading">관련 문서 발췌</h2>
+          <h2 id="excerpts-heading">본문 발췌 결과</h2>
         </div>
       </div>
       {state.status === "loading" && (

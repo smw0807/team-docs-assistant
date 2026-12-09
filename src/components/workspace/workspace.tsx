@@ -23,9 +23,8 @@ type WorkspaceProps = {
 };
 
 const suggestions = [
-  "온보딩 가이드 찾아줘",
-  "최근 회의록 보여줘",
-  "문구 검토 담당자를 알려줘",
+  { label: "파일 검색", queries: ["온보딩 문서 찾아줘", "최근 회의록 보여줘"] },
+  { label: "본문 발췌", queries: ["온보딩 내용을 보여줘", "문구 검토 담당자를 알려줘"] },
 ];
 
 /** 검색 의도에 맞는 결과와 라이브러리, 계정 연결 상태를 표시한다. */
@@ -198,8 +197,8 @@ export function Workspace({ query, library, kind, authError }: WorkspaceProps) {
                   <div className="hero-icon">
                     <Sparkles size={20} strokeWidth={1.6} />
                   </div>
-                  <h1>어떤 문서를 찾고 계신가요?</h1>
-                  <p>팀 드라이브에서 찾고 싶은 문서를 편하게 물어보세요.</p>
+                  <h1>팀 문서에서 무엇을 찾을까요?</h1>
+                  <p id="search-guide">파일명이나 주제어를 입력하면 파일 목록을, 내용을 물으면 원문 구절과 출처를 보여드려요.</p>
                 </div>
                 <FolderArt />
               </section>
@@ -209,16 +208,19 @@ export function Workspace({ query, library, kind, authError }: WorkspaceProps) {
                 onSearch={doSearch}
                 inputRef={searchBox}
               />
-              <div className="suggestions" aria-label="추천 검색">
-                <span>
-                  <Sparkles size={13} />
-                  추천 검색
-                </span>
-                {suggestions.map((text) => (
-                  <button key={text} onClick={() => doSearch(text)}>
-                    {text}
-                    <ArrowUpRight size={12} />
-                  </button>
+              <div className="suggestions" role="group" aria-label="검색 예시">
+                {suggestions.map(({ label, queries }) => (
+                  <div className="suggestion-row" key={label} role="group" aria-label={label}>
+                    <span>{label}</span>
+                    <div className="suggestion-examples">
+                      {queries.map((text) => (
+                        <button key={text} onClick={() => doSearch(text)}>
+                          {text}
+                          <ArrowUpRight size={12} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </>

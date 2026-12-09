@@ -22,6 +22,7 @@ type FilesSectionProps = {
   mode: Session["mode"];
 };
 
+/** 최근 문서, 파일 검색 결과와 라이브러리 목록을 표시한다. */
 export function FilesSection({
   query,
   library,
@@ -93,7 +94,7 @@ export function FilesSection({
 
   return (
     <section
-      aria-label={recent ? "최근 수정한 문서" : "문서 목록"}
+      aria-labelledby="files-heading"
       className="files-section"
     >
       {searchResult && (
@@ -111,11 +112,11 @@ export function FilesSection({
           ) : (
             <BookOpen size={19} />
           )}
-          <h2>
+          <h2 id="files-heading">
             {recent
               ? "최근 수정한 문서"
               : searchResult
-                ? "검색 결과"
+                ? "파일 검색 결과"
                 : "문서 목록"}
           </h2>
           {!recent && !busy && !error && (
